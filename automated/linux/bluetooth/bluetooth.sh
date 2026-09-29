@@ -44,7 +44,9 @@ run() {
     "bt-2")
         device_info="$(bluetoothctl --timeout "${BT_SCAN_TIMEOUT}" scan on | grep "NEW.* ${BT_REMOTE}")"
         if [ -z "${device_info}" ]; then
-           err_msg "No device info available... Check Bluetooth in Worker!"
+            warn_msg "No device info available... Check Bluetooth in Worker!"
+            report_fail "$test_case_id"
+            return 1
         fi
         mac_address="$(get_mac_address "${device_info}")"
         bluetoothctl pair "${mac_address}"
