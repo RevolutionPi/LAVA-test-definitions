@@ -19,6 +19,8 @@ WLAN_SSID=""
 WLAN_PASSWORD=""
 WLAN_SLEEP=10
 SKIP_REBOOT="false"
+WLAN_AVAILABLE_TIMEOUT=10
+SSID_VISIBLE_TIMEOUT=20
 
 usage() {
     echo "Usage: $0 [-t tests] [-I wlan_interface] [-S wlan_sleep] [-r skip_reboot] -W <wlan_ssid> -P <wlan_password>" 1>&2
@@ -51,40 +53,38 @@ wlan_enable_ext_antenna() {
     fi
 }
 
-# NetworkManager reports the device as "unavailable" for a moment after the
-# radio is unblocked, and refuses to scan until it settles into
-# "disconnected". Poll instead of guessing a fixed delay.
-_wait_wlan_available() {
-    local timeout=10
+_wait_until() {
+    local timeout="$1"
     local waited=0
+    shift
 
-    while nmcli -t -f DEVICE,STATE device status | grep -q "^${WLAN_INTERFACE}:unavailable"; do
+    until "$@"; do
         if [ "$waited" -ge "$timeout" ]; then
+            warn_msg "Timeout after ${timeout} s waiting for: $*"
             return 1
         fi
         sleep 1
         waited=$((waited + 1))
     done
+}
 
-    return 0
+# NetworkManager reports the device as "unavailable" for a moment after the
+# radio is unblocked, and refuses to scan until it settles into
+# "disconnected". Poll instead of guessing a fixed delay.
+# shellcheck disable=SC2329 # called through _wait_until
+_wlan_available() {
+    ! nmcli -t -f DEVICE,STATE device status \
+        | grep -q "^${WLAN_INTERFACE}:unavailable"
 }
 
 # A rescan only starts the scan; its results show up in the list later,
 # depending on the band and the channels to scan.
-_wait_ssid_visible() {
-    local timeout=20
-    local waited=0
+# shellcheck disable=SC2329 # called through _wait_until
+_ssid_visible() {
+    local ssid="$1"
 
-    until nmcli -t -f SSID device wifi list ifname "${WLAN_INTERFACE}" \
-        | grep -qxF "${WLAN_SSID}"; do
-        if [ "$waited" -ge "$timeout" ]; then
-            return 1
-        fi
-        sleep 1
-        waited=$((waited + 1))
-    done
-
-    return 0
+    nmcli -t -f SSID device wifi list ifname "${WLAN_INTERFACE}" \
+        | grep -qxF "$ssid"
 }
 
 wlan_config_country() {
@@ -105,7 +105,7 @@ wlan_config_country() {
         report_fail "$test_case_id"
         return 1
     fi
-    if ! _wait_wlan_available; then
+    if ! _wait_until "$WLAN_AVAILABLE_TIMEOUT" _wlan_available; then
         warn_msg "$test_case_id: ${WLAN_INTERFACE} still unavailable after enabling the radio"
         report_fail "$test_case_id"
         return 1
@@ -123,7 +123,7 @@ wlan_1_nm() {
         return 1
     fi
 
-    if ! _wait_ssid_visible; then
+    if ! _wait_until "$SSID_VISIBLE_TIMEOUT" _ssid_visible "$WLAN_SSID"; then
         warn_msg "$test_case_id: Unable to find $WLAN_SSID in list of SSIDs"
         report_fail "$test_case_id"
         return 1
@@ -135,8 +135,8 @@ wlan_1_nm() {
 wlan_2_nm_a() {
     local test_case_id=wlan-2-nm-a
 
-    if ! _wait_ssid_visible; then
-        warn_msg "$test_case_id: $WLAN_SSID is not in the list of SSIDs"
+    if ! _wait_until "$SSID_VISIBLE_TIMEOUT" _ssid_visible "$WLAN_SSID"; then
+        warn_msg "$test_case_id: Unable to find $WLAN_SSID in list of SSIDs"
         report_fail "$test_case_id"
         return 1
     fi
