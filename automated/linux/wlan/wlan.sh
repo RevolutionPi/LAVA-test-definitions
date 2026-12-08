@@ -69,6 +69,24 @@ _wait_wlan_available() {
     return 0
 }
 
+# A rescan only starts the scan; its results show up in the list later,
+# depending on the band and the channels to scan.
+_wait_ssid_visible() {
+    local timeout=20
+    local waited=0
+
+    until nmcli -t -f SSID device wifi list ifname "${WLAN_INTERFACE}" \
+        | grep -qxF "${WLAN_SSID}"; do
+        if [ "$waited" -ge "$timeout" ]; then
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+
+    return 0
+}
+
 wlan_config_country() {
     local test_case_id=wlan-config-country
 
@@ -105,10 +123,7 @@ wlan_1_nm() {
         return 1
     fi
 
-    sleep 5
-
-    if ! nmcli -f SSID -c no device wifi list ifname "${WLAN_INTERFACE}" \
-        | grep -q "${WLAN_SSID}"; then
+    if ! _wait_ssid_visible; then
         warn_msg "$test_case_id: Unable to find $WLAN_SSID in list of SSIDs"
         report_fail "$test_case_id"
         return 1
@@ -119,6 +134,12 @@ wlan_1_nm() {
 
 wlan_2_nm_a() {
     local test_case_id=wlan-2-nm-a
+
+    if ! _wait_ssid_visible; then
+        warn_msg "$test_case_id: $WLAN_SSID is not in the list of SSIDs"
+        report_fail "$test_case_id"
+        return 1
+    fi
 
     if ! nmcli device wifi connect "${WLAN_SSID}" password "${WLAN_PASSWORD}" name TEST; then
         warn_msg "$test_case_id: Unable to connect to SSID: ${WLAN_SSID}"
