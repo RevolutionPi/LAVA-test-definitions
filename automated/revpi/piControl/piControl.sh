@@ -94,7 +94,7 @@ pc_cycle_time_sample() {
         test_result=fail
         report_fail pc-cycle-time-sample
     fi
-    add_metric pc-cycle-time-sample-metric "$test_result" "$cycle_diff" us
+    add_metric pc-cycle-time-sample-metric "$test_result" "$last_cycle_time" us
 }
 
 pc_set_cycle_time() {
