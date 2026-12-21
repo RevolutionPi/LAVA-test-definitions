@@ -39,6 +39,17 @@ while getopts "t:I:S:W:P:r:h" o; do
     esac
 done
 
+# revpi-config always exits 0 and prints the result of "enable" instead:
+# "0" on success, otherwise an error code.
+REVPI_CONFIG_SUCCESS="0"
+
+_revpi_config_enable() {
+    local result=""
+
+    result="$(revpi-config enable "$1" | tr -d '[:space:]')"
+    [ "${result}" = "${REVPI_CONFIG_SUCCESS}" ]
+}
+
 wlan_enable_ext_antenna() {
     local test_case_id=wlan-enable-ext-antenna
     local output=""
@@ -100,7 +111,7 @@ wlan_config_country() {
         report_fail "$test_case_id"
         return 1
     fi
-    if ! revpi-config enable ieee80211; then
+    if ! _revpi_config_enable ieee80211; then
         warn_msg "$test_case_id: Unable to enable WLAN radio"
         report_fail "$test_case_id"
         return 1
