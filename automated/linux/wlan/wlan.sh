@@ -94,8 +94,8 @@ _wlan_available() {
 _ssid_visible() {
     local ssid="$1"
 
-    nmcli -t -f SSID device wifi list ifname "${WLAN_INTERFACE}" \
-        | grep -qxF "$ssid"
+    nmcli --escape no -t -f SSID device wifi list ifname "${WLAN_INTERFACE}" \
+        | grep -qxF -e "$ssid"
 }
 
 wlan_config_country() {
